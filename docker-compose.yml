@@ -1,0 +1,71 @@
+# ==============================================================================
+# LABORATORIO APACHE KAFKA - INFRAESTRUCTURA BASE (DOCKER COMPOSE)
+# ==============================================================================
+#
+# TODO ESTUDIANTES - INSTRUCCIONES DE USO:
+#   1. Levantar los contenedores ejecutando en esta carpeta:
+#        docker-compose up -d
+#
+#   2. Verificar que los 3 servicios estén corriendo (zookeeper, kafka, kafka-ui):
+#        docker-compose ps
+#
+#   3. Abrir Kafka UI en el navegador:
+#        http://localhost:8080
+#
+#   4. Crear el Topic manualmente (la creación automática está deshabilitada):
+#        - Ir a: Topics -> "+ Add a Topic"
+#        - Topic Name: eventos-pedidos
+#        - Number of Partitions: 3   (Importante: permite paralelismo entre pedidos)
+#        - Replication Factor: 1
+#        - Guardar haciendo clic en "Create topic"
+#
+#   5. En el proyecto Spring Boot (pedidosya-backend):
+#        - Configurar spring.kafka en application.yml apuntando a localhost:9092
+#        - Publicar los eventos desde el Controller usando 'pedidoId' como KEY
+#          para garantizar que los estados de un mismo pedido vayan a la misma
+#          partición y se procesen en estricto orden.
+#        - Implementar un @KafkaListener para consumir los eventos y guardarlos.
+# ==============================================================================
+
+services:
+  # ZooKeeper: Coordinador y gestor de metadatos del cluster Kafka
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: kafka-lab-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "2181:2181"
+
+  # Kafka Broker: Servidor principal de mensajería
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka-lab-broker
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      # Rutas de conexión: interna para contenedores (29092) y externa para Spring Boot (9092)
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      # Deshabilitado para obligar a crear el topic con 3 particiones explícitamente
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+
+  # Kafka UI: Interfaz gráfica para administrar topics, particiones y offsets
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-lab-ui
+    depends_on:
+      - kafka
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
